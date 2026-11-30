@@ -1,22 +1,37 @@
-# ADC Emitter (`adc-emitter`)
+![adc-emitter banner](assets/banner.png)
+
+# adc-emitter
+
+**Standalone Google OAuth 2.0 PKCE CLI that emits standard Application Default Credentials (`authorized_user`) JSON—without installing the `gcloud` CLI.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Node.js >= 20](https://img.shields.io/badge/Node.js-%3E%3D20-339933.svg)](https://nodejs.org/)
+[![Sponsor](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa.svg)](https://github.com/sponsors/michaelrapoport)
 
-A lightweight, standalone CLI utility that performs a standard Google Cloud OAuth 2.0 (Desktop / PKCE `S256`) browser login using **your own** Google Cloud OAuth 2.0 Client credentials and emits a standard Application Default Credentials (`authorized_user`) JSON file—without requiring the full Google Cloud SDK (`gcloud` CLI).
+`adc-emitter` gives developers, container builds, and lightweight automation toolkits a clean browser OAuth 2.0 login using **your own** Google Cloud OAuth 2.0 Desktop Client. It writes a compliant `authorized_user` JSON file ready for `GOOGLE_APPLICATION_CREDENTIALS`, freeing minimal environments from carrying the full Google Cloud SDK.
 
-## Why This Exists
+---
 
-Google Cloud, Vertex AI, and official Google client libraries rely on Application Default Credentials (ADC) via `GOOGLE_APPLICATION_CREDENTIALS` or the standard ADC path. In minimal Docker containers, devcontainers, portable toolkits, or workstations where installing the full `gcloud` CLI is undesirable, `adc-emitter` gives you a clean, single-purpose OAuth 2.0 loopback login that produces a compliant `authorized_user` credential file.
+## What Makes It Different
 
-## Features
+- **Zero `gcloud` Dependency:** Implements the complete OAuth 2.0 PKCE (`S256`) loopback flow in pure Node.js/TypeScript—ideal for slim Docker containers, devcontainers, and portable setups.
+- **Clobber-Safe Credential Paths:** Writes to an isolated `adc-emitter` config path by default (`~/.config/adc-emitter/credentials.json` or `%APPDATA%\adc-emitter\credentials.json`) and refuses to overwrite existing files without `--force` or touch global `gcloud` ADC unless `--standard-path` is passed.
+- **Hardened File & Token Hygiene:** Writes credentials atomically (`temp -> fsync -> rename`) with restrictive permissions (`0600` on POSIX, `icacls` user ACLs on Windows), verifies OAuth `state` with `crypto.timingSafeEqual`, and never prints secrets or tokens to logs.
 
-- **No `gcloud` CLI required:** Pure TypeScript/Node.js (`>=20`) implementation.
-- **OAuth 2.0 + PKCE (`S256`):** Cryptographic `state` checked via `crypto.timingSafeEqual` and `127.0.0.1` ephemeral loopback listener.
-- **Safe Storage & Overwrite Protection:** Atomic temp-file + `fsync` + rename write (`0600` on POSIX, restricted ACL via `icacls` on Windows). Refuses to overwrite existing credentials without `--force`, and avoids the global `gcloud` ADC path unless `--standard-path` is specified.
-- **Lifecycle Commands:** `login`, `status` (live refresh test with masked secrets), and `revoke` (revokes token at Google and deletes the local file).
+## Key Capabilities
 
-## Installation & Quick Start
+- **Browser or Headless URL Login:** Opens the system browser automatically on an ephemeral `127.0.0.1:0` callback server, or prints the authorization URL with `--no-browser`.
+- **Quota Project Support:** Embeds `quota_project_id` via `--quota-project` for Vertex AI and GCP billing attribution.
+- **Live Refresh Verification (`status`):** Masks sensitive fields and performs a live refresh test against `oauth2.googleapis.com/token`.
+- **Clean Teardown (`revoke`):** Revokes the refresh token at Google's revocation endpoint before removing the local credential file.
+
+## Tech Stack
+
+- **Runtime & CLI:** TypeScript (ESM), Node.js `>=20`, `commander`, `open`
+- **Auth & Security:** Native `fetch`, `node:crypto` (PKCE `S256` & constant-time `state`), POSIX `0600` / Windows `icacls`
+- **Validation & Testing:** `zod`, `vitest` (unit + mocked OAuth loopback e2e suite)
+
+## Quick Start
 
 ```bash
 git clone https://github.com/michaelrapoport/adc-emitter.git
@@ -26,49 +41,26 @@ npm run build
 npm test
 ```
 
-### 1. Provide Your GCP OAuth 2.0 Desktop Client
-
-Download an OAuth 2.0 **Desktop App** client JSON from Google Cloud Console (see [examples/client-config.example.json](examples/client-config.example.json)), or set environment variables:
+Provide your Google Cloud OAuth 2.0 **Desktop App** client JSON (see [examples/client-config.example.json](examples/client-config.example.json)) or set `ADC_EMITTER_CLIENT_ID` / `ADC_EMITTER_CLIENT_SECRET`, then run:
 
 ```bash
-export ADC_EMITTER_CLIENT_ID="your-client-id.apps.googleusercontent.com"
-export ADC_EMITTER_CLIENT_SECRET="your-client-secret"
+node ./dist/index.js login --client-config ./client_secret.json --quota-project your-gcp-project
 ```
 
-### 2. Run Login
+Export the emitted path for any Google Cloud or Vertex AI SDK:
 
 ```bash
-node ./dist/index.js login \
-  --client-config ./client_secret.json \
-  --quota-project my-gcp-project-id
-```
-
-Then export `GOOGLE_APPLICATION_CREDENTIALS` using the path printed by `adc-emitter`:
-
-```bash
-# Bash / Zsh
 export GOOGLE_APPLICATION_CREDENTIALS="$HOME/.config/adc-emitter/credentials.json"
 ```
 
-```powershell
-# PowerShell
-$env:GOOGLE_APPLICATION_CREDENTIALS = "$env:APPDATA\adc-emitter\credentials.json"
-```
+## Modes & Output Targets
 
-### 3. Check Status or Revoke
-
-```bash
-node ./dist/index.js status
-node ./dist/index.js revoke
-```
-
-## CLI Reference
-
-| Command | Description |
-|---|---|
-| `adc-emitter login` | Run OAuth 2.0 PKCE loopback login and write `authorized_user` JSON. Supports `--client-config`, `--client-id`, `--client-secret`, `--scopes`, `--quota-project`, `--out`, `--standard-path`, `--no-browser`, `--force`, `--timeout`. |
-| `adc-emitter status` | Inspect an ADC file (with masked secrets) and test live access-token refresh. |
-| `adc-emitter revoke` | Revoke the stored `refresh_token` via `oauth2.googleapis.com/revoke` and delete the local file. |
+| Mode / Flag | Purpose | Behavior |
+|---|---|---|
+| **Isolated Workspace Profile** (default) | Per-project or container ADC without mutating global `gcloud` state | Writes to `~/.config/adc-emitter/credentials.json` (or `%APPDATA%\adc-emitter\credentials.json`) |
+| **Custom Target (`--out <file>`)** | Project-local or mounted secret path | Writes atomically to `<file>`; requires `--force` if file exists |
+| **Standard Path (`--standard-path`)** | Drop-in global `gcloud` ADC compatibility | Targets `~/.config/gcloud/application_default_credentials.json` (requires `--force` to overwrite) |
+| **Headless (`--no-browser`)** | SSH sessions, WSL, or remote containers | Prints the PKCE authorization URL instead of launching a browser |
 
 ## Documentation
 
@@ -78,11 +70,11 @@ node ./dist/index.js revoke
 - [Security Policy](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)
 
-## Support & Donations
+## Support
 
-If you find this project helpful and want to support ongoing open-source work:
+If this project saves you time in containers, CI, or local GCP workflows, consider supporting its development:
 
-- **Cash / Card (GitHub Sponsors):** [https://github.com/sponsors/michaelrapoport](https://github.com/sponsors/michaelrapoport)
+- **GitHub Sponsors (Cash / Card):** [https://github.com/sponsors/michaelrapoport](https://github.com/sponsors/michaelrapoport)
 - **Crypto:**
   - **Bitcoin (BTC):** `19ZDZWMcUYhwPaHSft7ghB1cuYctBA4VYS`
   - **Ethereum (ETH):** `0xEa467B363C4169eE5FcF2878afA2a97Bd75CB915`
@@ -92,4 +84,4 @@ If you find this project helpful and want to support ongoing open-source work:
 ## Author & License
 
 - **Author:** **Michael Rapoport** — [michaelrapoport@gmail.com](mailto:michaelrapoport@gmail.com) · [github.com/michaelrapoport](https://github.com/michaelrapoport)
-- **License:** [MIT License](LICENSE) — Copyright (c) 2026 Michael Rapoport
+- **License:** [MIT License](LICENSE)
