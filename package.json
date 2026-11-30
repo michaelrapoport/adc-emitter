@@ -1,0 +1,57 @@
+{
+  "name": "adc-emitter",
+  "version": "0.1.0",
+  "description": "Standalone Google OAuth 2.0 PKCE CLI that emits standard Application Default Credentials (authorized_user) JSON without installing the gcloud CLI.",
+  "author": "Michael Rapoport <michaelrapoport@gmail.com> (https://github.com/michaelrapoport)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/michaelrapoport/adc-emitter.git"
+  },
+  "homepage": "https://github.com/michaelrapoport/adc-emitter#readme",
+  "bugs": {
+    "url": "https://github.com/michaelrapoport/adc-emitter/issues"
+  },
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/michaelrapoport"
+  },
+  "keywords": [
+    "google-cloud",
+    "adc",
+    "oauth2",
+    "pkce",
+    "vertex-ai",
+    "cli",
+    "typescript"
+  ],
+  "type": "module",
+  "main": "./dist/index.js",
+  "bin": {
+    "adc-emitter": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc --noEmit && tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "start": "node ./dist/index.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "commander": "^13.1.0",
+    "open": "^10.1.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.8"
+  }
+}
